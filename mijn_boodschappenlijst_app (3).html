@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Boodschappenlijst - AH, Vomar, Dirk, Action & Kruidvat</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.2s ease-out',
+                        'slide-up': 'slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(100%)' },
+                            '100%': { transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        * { -webkit-tap-highlight-color: transparent; }
+        body { min-height: 100dvh; background-color: #f8fafc; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-blue-100 selection:text-blue-900">
+
+    <!-- Hoofdcontainer -->
+    <div id="app" class="max-w-lg mx-auto min-h-[100dvh] bg-slate-50 shadow-xl relative flex flex-col overflow-x-hidden">
+
+        <!-- ==========================================
+             VIEW 1: LANDINGSPAGINA (DIRECT ZICHTBAAR)
+             ========================================== -->
+        <div id="home-view" class="flex-1 flex flex-col animate-fade-in">
+            <!-- Header -->
+            <header class="bg-white px-5 pt-5 pb-4 rounded-b-3xl shadow-sm border-b border-slate-100 sticky top-0 z-20">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2.5">
+                            <span class="bg-blue-600 text-white p-2 rounded-2xl shadow-sm shrink-0">
+                                <i data-lucide="shopping-bag" class="w-6 h-6"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 leading-none">Boodschappen</h1>
+                                <!-- Compacte Cloud Statuspil -->
+                                <div id="sync-status-badge" class="inline-flex items-center gap-1.5 mt-1.5 text-xs font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full max-w-full">
+                                    <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+                                    <span id="sync-status-text" class="truncate">Verbinden...</span>
+                                </div>
+                            </div>
+                        </div>
+                        <p id="total-summary" class="text-sm text-slate-500 mt-2.5 font-medium">Kies een winkel voor je boodschappen</p>
+                    </div>
+
+                    <!-- Samen Delen Knop rechtsboven -->
+                    <button onclick="openShareModal()" aria-label="Samen Delen" class="p-3 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-2xl transition-all flex flex-col items-center justify-center shrink-0">
+                        <i data-lucide="users" class="w-5 h-5 text-blue-600"></i>
+                        <span class="text-[11px] font-bold text-slate-700 mt-0.5">Delen</span>
+                    </button>
+                </div>
+
+                <!-- Vriendelijke foutmelding met Opnieuw proberen knop -->
+                <div id="firebase-error-banner" class="hidden mt-3.5 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 text-xs space-y-2.5">
+                    <div class="font-extrabold flex items-center gap-1.5 text-rose-700 text-sm">
+                        <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
+                        <span id="firebase-error-title">Geen toegang tot de database</span>
+                    </div>
+                    <p id="firebase-error-desc" class="leading-relaxed text-rose-900">
+                        Zorg dat in je <strong>Firebase Console → Firestore Database → Rules</strong> de toegangsregels op <code class="bg-rose-100 px-1.5 py-0.5 rounded font-mono font-bold">allow read, write: if true;</code> staan (of kies Test Mode bij het aanmaken van de database).
+                    </p>
+                    <button onclick="retryFirestoreConnection()" class="w-full py-2.5 px-4 bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Opnieuw proberen</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Winkel Tegels Grid -->
+            <main class="flex-1 p-5 pb-24">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Mijn Winkels</h2>
+                    <button id="toggle-edit-stores" onclick="toggleEditStoresMode()" class="text-xs font-bold text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-xl bg-blue-50 active:scale-95 transition-all">
+                        Winkels beheren
+                    </button>
+                </div>
+
+                <!-- Grid met winkels -->
+                <div id="stores-grid" class="grid grid-cols-2 gap-3.5">
+                    <!-- Dynamisch gevuld met de 5 standaardwinkels + eigen winkels -->
+                </div>
+
+                <!-- Nieuwe Winkel Toevoegen Knop -->
+                <button onclick="openStoreModal()" class="mt-4 w-full py-4 px-5 bg-white border-2 border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/50 active:scale-[0.98] rounded-3xl flex items-center justify-center gap-3 text-slate-700 font-bold transition-all shadow-xs group">
+                    <div class="w-10 h-10 rounded-2xl bg-slate-100 group-hover:bg-blue-100 group-hover:text-blue-600 flex items-center justify-center transition-colors">
+                        <i data-lucide="plus" class="w-6 h-6"></i>
+                    </div>
+                    <span>Nieuwe winkel toevoegen</span>
+                </button>
+            </main>
+        </div>
+
+        <!-- ==========================================
+             VIEW 2: WINKELSCHERM (BOODSCHAPPENLIJST)
+             ========================================== -->
+        <div id="store-view" class="hidden flex-1 flex-col min-h-[100dvh] bg-slate-50">
+            <!-- Gekleurde Winkel Header -->
+            <header id="store-header" class="text-white px-4 pt-5 pb-6 rounded-b-3xl shadow-md sticky top-0 z-20 transition-colors duration-300">
+                <div class="flex items-center justify-between gap-2">
+                    <button onclick="navigateHome()" class="p-3 bg-white/20 hover:bg-white/30 active:scale-95 rounded-2xl backdrop-blur-xs transition-all flex items-center gap-1.5 font-bold text-sm">
+                        <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                        <span>Alle winkels</span>
+                    </button>
+                    
+                    <!-- Lijstje kopiëren voor WhatsApp -->
+                    <button onclick="shareStoreList()" class="p-3 bg-white/20 hover:bg-white/30 active:scale-95 rounded-2xl backdrop-blur-xs transition-all flex items-center gap-1.5 text-sm font-bold">
+                        <i data-lucide="copy" class="w-4 h-4"></i>
+                        <span>Lijstje kopiëren voor WhatsApp</span>
+                    </button>
+                </div>
+
+                <div class="mt-4 px-1 flex items-center justify-between">
+                    <div class="flex items-center gap-3.5">
+                        <div id="store-header-icon" class="w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-2xl font-extrabold shadow-inner">
+                        </div>
+                        <div>
+                            <h1 id="store-header-title" class="text-2xl font-extrabold tracking-tight">Winkelnaam</h1>
+                            <p id="store-header-subtitle" class="text-white/90 text-sm font-medium">0 boodschappen te halen</p>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Snel Toevoegen Formulier -->
+            <div class="px-4 -mt-4 z-30">
+                <form id="add-item-form" onsubmit="handleAddItem(event)" class="bg-white p-2.5 rounded-3xl shadow-lg border border-slate-100 flex flex-col gap-2">
+                    <div class="flex items-center gap-2">
+                        <input 
+                            type="text" 
+                            id="item-name-input" 
+                            placeholder="Wat heb je nodig? (bijv. Melk)" 
+                            autocomplete="off"
+                            required
+                            class="flex-1 pl-3.5 pr-2 py-3 text-base font-medium text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none"
+                        >
+                        <!-- Aantal / Notitie Toggle -->
+                        <button type="button" onclick="toggleExtraInputs()" id="extra-toggle-btn" title="Aantal of opmerking toevoegen" class="p-3 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-2xl transition-colors">
+                            <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+                        </button>
+                        <!-- Toevoegen Knop -->
+                        <button type="submit" id="add-item-submit-btn" class="p-3.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-2xl shadow-md transition-all flex items-center justify-center">
+                            <i data-lucide="plus" class="w-6 h-6"></i>
+                        </button>
+                    </div>
+
+                    <!-- Optioneel Aantal & Opmerking veld -->
+                    <div id="extra-inputs" class="hidden grid grid-cols-2 gap-2 px-2 pb-1.5 pt-1 border-t border-slate-100 animate-fade-in">
+                        <div class="flex items-center bg-slate-50 rounded-xl px-3 py-2 border border-slate-200/60">
+                            <i data-lucide="hash" class="w-4 h-4 text-slate-400 mr-2 shrink-0"></i>
+                            <input type="text" id="item-qty-input" placeholder="Aantal (bijv. 2 pakken)" class="w-full bg-transparent text-sm focus:outline-none text-slate-700">
+                        </div>
+                        <div class="flex items-center bg-slate-50 rounded-xl px-3 py-2 border border-slate-200/60">
+                            <i data-lucide="sticky-note" class="w-4 h-4 text-slate-400 mr-2 shrink-0"></i>
+                            <input type="text" id="item-note-input" placeholder="Opmerking (optioneel)" class="w-full bg-transparent text-sm focus:outline-none text-slate-700">
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Boodschappen Lijst Sectie -->
+            <main class="flex-1 px-4 pt-5 pb-24 space-y-6">
+                
+                <!-- Nog te halen -->
+                <div>
+                    <div class="flex items-center justify-between mb-3 px-1">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Nog te halen</h2>
+                        <span id="todo-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700">0</span>
+                    </div>
+                    
+                    <div id="todo-list" class="space-y-2.5">
+                        <!-- Dynamische items -->
+                    </div>
+
+                    <!-- Lege staat -->
+                    <div id="empty-todo-state" class="hidden py-10 px-6 text-center bg-white rounded-3xl border border-slate-100 shadow-xs">
+                        <div class="w-14 h-14 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="check-circle-2" class="w-7 h-7"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-slate-800">Alles is binnen!</h3>
+                        <p class="text-sm text-slate-500 mt-1">Geen openstaande boodschappen meer voor deze winkel.</p>
+                    </div>
+                </div>
+
+                <!-- Afgevinkt / In winkelwagen -->
+                <div id="completed-section" class="hidden pt-2">
+                    <div class="flex items-center justify-between mb-3 px-1 gap-2">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                            <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
+                            In winkelwagen (<span id="completed-count">0</span>)
+                        </h2>
+                        <button onclick="clearCompletedItems()" class="text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 active:scale-95 px-3 py-2 rounded-xl transition-all flex items-center gap-1.5">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            Afgevinkte items wissen
+                        </button>
+                    </div>
+
+                    <div id="completed-list" class="space-y-2 opacity-80">
+                        <!-- Dynamische afgevinkte items -->
+                    </div>
+                </div>
+
+            </main>
+        </div>
+
+        <!-- ==========================================
+             MODAL 1: WINKEL TOEVOEGEN / BEWERKEN
+             ========================================== -->
+        <div id="store-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up">
+                <div class="flex items-center justify-between mb-5">
+                    <h3 id="store-modal-title" class="text-xl font-extrabold text-slate-900">Nieuwe winkel toevoegen</h3>
+                    <button onclick="closeStoreModal()" class="p-2.5 bg-slate-100 hover:bg-slate-200 rounded-full text-slate-600">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <form onsubmit="handleSaveStore(event)" class="space-y-5">
+                    <input type="hidden" id="edit-store-id">
+                    
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1.5">Naam van de winkel</label>
+                        <input 
+                            type="text" 
+                            id="store-name-input" 
+                            placeholder="Bijv. Lidl, Jumbo, Etos, Bakker..." 
+                            required 
+                            maxlength="24"
+                            class="w-full px-4 py-3.5 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none font-semibold text-slate-800 transition-all"
+                        >
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-2">Kies een merkkleur</label>
+                        <div id="color-picker-grid" class="grid grid-cols-6 gap-2.5"></div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-2">Kies een icoon</label>
+                        <div id="icon-picker-grid" class="grid grid-cols-6 gap-2.5"></div>
+                    </div>
+
+                    <div class="pt-2">
+                        <button type="submit" class="w-full py-4 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-bold rounded-2xl shadow-lg shadow-blue-600/20 transition-all text-base">
+                            Winkel opslaan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             MODAL 2: PRODUCT BEWERKEN
+             ========================================== -->
+        <div id="edit-item-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up">
+                <div class="flex items-center justify-between mb-5">
+                    <h3 class="text-xl font-extrabold text-slate-900">Product bewerken</h3>
+                    <button onclick="closeEditItemModal()" class="p-2.5 bg-slate-100 hover:bg-slate-200 rounded-full text-slate-600">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <form onsubmit="handleUpdateItem(event)" class="space-y-4">
+                    <input type="hidden" id="edit-item-id">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-1">Productnaam</label>
+                        <input type="text" id="edit-item-name" required class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none font-semibold text-slate-800">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-1">Aantal / Eenheid</label>
+                            <input type="text" id="edit-item-qty" placeholder="Bijv. 2 pakken" class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-800">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-1">Opmerking</label>
+                            <input type="text" id="edit-item-note" placeholder="Bijv. Aanbieding" class="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none text-sm text-slate-800">
+                        </div>
+                    </div>
+                    <div class="pt-2">
+                        <button type="submit" class="w-full py-3.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-bold rounded-2xl shadow-lg transition-all">
+                            Wijzigingen opslaan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             MODAL 3: SAMEN DELEN (HUISHOUDCODE)
+             ========================================== -->
+        <div id="share-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-slide-up max-h-[92dvh] overflow-y-auto">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-xl font-extrabold text-slate-900">Samen Delen</h3>
+                    <button onclick="closeShareModal()" class="p-2.5 bg-slate-100 hover:bg-slate-200 rounded-full text-slate-600">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-blue-50 border border-blue-200 mb-5 flex items-start gap-3">
+                    <div class="p-2 bg-blue-600 text-white rounded-xl shrink-0 mt-0.5">
+                        <i data-lucide="users" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="font-bold text-blue-950 text-sm">Real-time samen boodschappen doen</div>
+                        <p class="text-xs text-blue-800 mt-0.5 leading-relaxed">
+                            Alle toestellen met dezelfde huishoudcode delen direct dezelfde winkels en boodschappenlijstjes.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 mb-5">
+                    <label class="text-[11px] font-bold uppercase text-slate-400 block mb-1">Actieve huishoudcode</label>
+                    <div class="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between mb-4 gap-2">
+                        <span id="modal-household-code" class="text-lg font-black tracking-wider text-blue-600 select-all truncate">ONS-HUISHOUDEN</span>
+                        <button onclick="copyHouseholdCode()" class="px-3 py-2.5 bg-blue-50 hover:bg-blue-100 active:scale-95 text-blue-700 rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0 transition-all">
+                            <i data-lucide="copy" class="w-4 h-4"></i>
+                            Kopiëren
+                        </button>
+                    </div>
+
+                    <form onsubmit="handleJoinHousehold(event)" class="space-y-2">
+                        <label class="block text-xs font-bold text-slate-700">Huishoudcode wijzigen:</label>
+                        <div class="flex gap-2">
+                            <input 
+                                type="text" 
+                                id="household-code-input" 
+                                placeholder="Bijv. FAMILIE-JANSEN" 
+                                maxlength="24"
+                                required
+                                class="flex-1 px-3.5 py-3 rounded-xl border border-slate-200 bg-white text-sm font-bold uppercase tracking-wider focus:border-blue-500 outline-none"
+                            >
+                            <button type="submit" class="px-4 py-3 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs rounded-xl transition-all">
+                                Opslaan
+                            </button>
+                        </div>
+                    </form>
+
+                    <div class="mt-3.5 pt-3 border-t border-slate-200/60 flex items-center justify-between gap-2">
+                        <button type="button" onclick="generateRandomHousehold()" class="text-xs font-bold text-blue-600 hover:text-blue-700 py-1 flex items-center gap-1">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                            Nieuwe code maken
+                        </button>
+                        <button type="button" onclick="resetToDefaultHousehold()" class="text-xs font-semibold text-slate-500 hover:text-slate-700 py-1">
+                            ONS-HUISHOUDEN
+                        </button>
+                    </div>
+                </div>
+
+                <button onclick="shareAllLists()" class="w-full p-4 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white rounded-2xl flex items-center justify-center gap-2 font-bold text-sm shadow-md transition-all">
+                    <i data-lucide="message-circle" class="w-5 h-5"></i>
+                    <span>Alle boodschappen kopiëren voor WhatsApp</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             CUSTOM BEVESTIGINGSDIALOOG
+             ========================================== -->
+        <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+            <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl text-center">
+                <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h4 id="confirm-title" class="text-lg font-extrabold text-slate-900">Weet je het zeker?</h4>
+                <p id="confirm-message" class="text-sm text-slate-500 mt-1.5 mb-6">Deze actie kan niet ongedaan worden gemaakt.</p>
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="closeConfirmModal()" class="py-3 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 text-sm transition-colors">
+                        Annuleren
+                    </button>
+                    <button id="confirm-action-btn" class="py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 font-bold text-white text-sm shadow-md shadow-rose-600/20 transition-colors">
+                        Verwijderen
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==========================================
+             TOAST MELDING
+             ========================================== -->
+        <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-4">
+            <div class="bg-slate-900 text-white px-5 py-3 rounded-full shadow-xl flex items-center gap-2.5 text-sm font-semibold whitespace-nowrap">
+                <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
+                <span id="toast-message">Opgeslagen!</span>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ==========================================
+         FIREBASE v11.6.1 & APPLICATIE LOGICA
+         ========================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getFirestore, 
+            collection, 
+            doc, 
+            setDoc, 
+            addDoc, 
+            updateDoc, 
+            deleteDoc, 
+            onSnapshot 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- 1. FIREBASE CONFIGURATIE ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCIiDVd91hPNZ-2OPTarRMUHDKaTb1TGsM",
+            authDomain: "boodschappenlijst-8df91.firebaseapp.com",
+            projectId: "boodschappenlijst-8df91",
+            storageBucket: "boodschappenlijst-8df91.firebasestorage.app",
+            messagingSenderId: "709266365564",
+            appId: "1:709266365564:web:280c0065abc2854cea7df9",
+            measurementId: "G-0YZ671HQKP"
+        };
+
+        // --- 2. STANDAARD WINKELS, KLEUREN & ICONEN ---
+        const DEFAULT_HOUSEHOLD_CODE = "ONS-HUISHOUDEN";
+        const STORAGE_KEY_HOUSEHOLD = "nl_boodschappen_huishoudcode";
+
+        const DEFAULT_STORES = [
+            { id: 'ah', name: 'Albert Heijn', color: '#00ADE6', icon: 'shopping-cart', order: 1 },
+            { id: 'vomar', name: 'Vomar', color: '#E30613', icon: 'shopping-bag', order: 2 },
+            { id: 'dirk', name: 'Dirk', color: '#E2001A', icon: 'shopping-basket', order: 3 },
+            { id: 'action', name: 'Action', color: '#005CA9', icon: 'star', order: 4 },
+            { id: 'kruidvat', name: 'Kruidvat', color: '#E3001B', icon: 'heart', order: 5 }
+        ];
+
+        const STORE_COLORS = [
+            '#00ADE6', '#005CA9', '#2563EB', '#4F46E5', '#7C3AED', '#E3001B',
+            '#E30613', '#E2001A', '#EA580C', '#16A34A', '#0D9488', '#334155'
+        ];
+
+        const STORE_ICONS = [
+            'shopping-cart', 'shopping-bag', 'shopping-basket', 'store', 'star', 'heart',
+            'croissant', 'apple', 'beef', 'sparkles', 'gift', 'pill'
+        ];
+
+        // --- 3. VEILIGE STORAGE WRAPPER VOOR SANDBOXED IFRAMES & BROWSERS ---
+        let memoryHouseholdCode = DEFAULT_HOUSEHOLD_CODE;
+
+        function getSavedHouseholdCode() {
+            try {
+                if (typeof window !== 'undefined' && window.localStorage) {
+                    const saved = window.localStorage.getItem(STORAGE_KEY_HOUSEHOLD);
+                    if (saved && saved.trim().length > 0) {
+                        memoryHouseholdCode = saved.trim().toUpperCase();
+                    }
+                }
+            } catch (e) {
+                // Gebruik memory fallback als localStorage geblokkeerd is
+            }
+            return memoryHouseholdCode;
+        }
+
+        function saveHouseholdCodeSafely(code) {
+            memoryHouseholdCode = code;
+            try {
+                if (typeof window !== 'undefined' && window.localStorage) {
+                    window.localStorage.setItem(STORAGE_KEY_HOUSEHOLD, code);
+                }
+            } catch (e) {
+                // Negeer SecurityError in afgeschermde omgevingen; memoryHouseholdCode blijft actief
+            }
+        }
+
+        // --- 4. APPLICATIE STATE & INITIALISATIE ---
+        let app = null;
+        let db = null;
+        let huishoudCode = getSavedHouseholdCode();
+        let unsubscribeWinkels = null;
+        let unsubscribeBoodschappen = null;
+        let connectionTimeout = null;
+        let isConnectedToCloud = false;
+
+        // Direct starten met de 5 standaardwinkels zonder blokkerend laadscherm
+        let state = {
+            stores: [...DEFAULT_STORES],
+            items: []
+        };
+
+        let activeStoreId = null;
+        let isEditStoresMode = false;
+        let selectedNewColor = STORE_COLORS[0];
+        let selectedNewIcon = STORE_ICONS[0];
+        let confirmCallback = null;
+
+        function bootApp() {
+            renderHome();
+            lucide.createIcons();
+
+            try {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                connectToFirestore();
+            } catch (err) {
+                console.error("Firebase initialisatiefout:", err);
+                handleConnectionFailure(
+                    "Kan Firebase niet starten",
+                    "Controleer de internetverbinding en probeer het opnieuw."
+                );
+            }
+        }
+
+        // Firestore collectiepaden: huishoudens/{huishoudCode}/winkels & boodschappen
+        function getWinkelsCol() {
+            return collection(db, 'huishoudens', huishoudCode, 'winkels');
+        }
+
+        function getBoodschappenCol() {
+            return collection(db, 'huishoudens', huishoudCode, 'boodschappen');
+        }
+
+        function connectToFirestore() {
+            if (unsubscribeWinkels) { unsubscribeWinkels(); unsubscribeWinkels = null; }
+            if (unsubscribeBoodschappen) { unsubscribeBoodschappen(); unsubscribeBoodschappen = null; }
+            if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; }
+
+            isConnectedToCloud = false;
+            hideFirebaseError();
+            setSyncStatus('connecting', 'Verbinden...');
+
+            // Time-out melding na 4 seconden als Firestore niet bereikbaar is
+            connectionTimeout = setTimeout(() => {
+                if (!isConnectedToCloud) {
+                    handleConnectionFailure(
+                        "Verbinding duurt lang",
+                        "Controleer je internetverbinding en zorg dat in je <strong>Firebase Console → Firestore Database → Rules</strong> staat: <code class='bg-rose-100 px-1.5 py-0.5 rounded font-mono font-bold'>allow read, write: if true;</code>."
+                    );
+                }
+            }, 4000);
+
+            let seededOnce = false;
+
+            // 1. Real-time luisteren naar winkels
+            unsubscribeWinkels = onSnapshot(getWinkelsCol(), async (snapshot) => {
+                isConnectedToCloud = true;
+                if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; }
+                hideFirebaseError();
+                setSyncStatus('connected', `Live verbonden (${huishoudCode})`);
+
+                if (snapshot.empty && !seededOnce) {
+                    seededOnce = true;
+                    await seedDefaultStoresIdempotent();
+                    return;
+                }
+                seededOnce = true;
+
+                const loadedStores = [];
+                snapshot.forEach((docSnap) => {
+                    loadedStores.push({ id: docSnap.id, ...docSnap.data() });
+                });
+
+                loadedStores.sort((a, b) => (a.order || 99) - (b.order || 99));
+                state.stores = loadedStores;
+                refreshCurrentView();
+            }, (error) => {
+                if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; }
+                console.error("Firestore winkels fout:", error);
+                handleFirestoreError(error);
+            });
+
+            // 2. Real-time luisteren naar boodschappen
+            unsubscribeBoodschappen = onSnapshot(getBoodschappenCol(), (snapshot) => {
+                isConnectedToCloud = true;
+                if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; }
+                hideFirebaseError();
+                setSyncStatus('connected', `Live verbonden (${huishoudCode})`);
+
+                const loadedItems = [];
+                snapshot.forEach((docSnap) => {
+                    loadedItems.push({ id: docSnap.id, ...docSnap.data() });
+                });
+
+                loadedItems.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                state.items = loadedItems;
+                refreshCurrentView();
+            }, (error) => {
+                if (connectionTimeout) { clearTimeout(connectionTimeout); connectionTimeout = null; }
+                console.error("Firestore boodschappen fout:", error);
+                handleFirestoreError(error);
+            });
+        }
+
+        // Voeg eenmalig de 5 standaardwinkels toe als de database voor deze huishoudcode nog leeg is
+        async function seedDefaultStoresIdempotent() {
+            try {
+                const promises = DEFAULT_STORES.map((store) => {
+                    const storeRef = doc(db, 'huishoudens', huishoudCode, 'winkels', store.id);
+                    return setDoc(storeRef, {
+                        name: store.name,
+                        color: store.color,
+                        icon: store.icon,
+                        order: store.order
+                    }, { merge: true });
+                });
+                await Promise.all(promises);
+            } catch (err) {
+                console.error("Fout bij klaarzetten standaardwinkels:", err);
+                handleFirestoreError(err);
+            }
+        }
+
+        window.retryFirestoreConnection = function() {
+            if (!db) {
+                bootApp();
+            } else {
+                connectToFirestore();
+            }
+        };
+
+        function handleFirestoreError(error) {
+            const code = error && error.code ? error.code : '';
+            if (code === 'permission-denied') {
+                handleConnectionFailure(
+                    "Database geblokkeerd (permission-denied)",
+                    "Ga in je <strong>Firebase Console → Firestore Database → Rules</strong> en zet de regels op <code class='bg-rose-100 px-1.5 py-0.5 rounded font-mono font-bold'>allow read, write: if true;</code>."
+                );
+            } else if (code === 'not-found') {
+                handleConnectionFailure(
+                    "Firestore Database niet gevonden",
+                    "Ga in je <strong>Firebase Console → Firestore Database</strong>, klik op <strong>Create database</strong> (kies Test Mode) en zet daarna bij <strong>Rules</strong>: <code class='bg-rose-100 px-1.5 py-0.5 rounded font-mono font-bold'>allow read, write: if true;</code>."
+                );
+            } else {
+                handleConnectionFailure(
+                    "Offline / Database geblokkeerd",
+                    "Kan geen verbinding maken met Firestore. Controleer je internetverbinding en zorg dat in <strong>Firebase Console → Firestore Database → Rules</strong> staat: <code class='bg-rose-100 px-1.5 py-0.5 rounded font-mono font-bold'>allow read, write: if true;</code>."
+                );
+            }
+        }
+
+        function handleConnectionFailure(title, htmlDesc) {
+            setSyncStatus('offline', 'Offline / Database geblokkeerd');
+            const banner = document.getElementById('firebase-error-banner');
+            document.getElementById('firebase-error-title').textContent = title;
+            document.getElementById('firebase-error-desc').innerHTML = htmlDesc;
+            banner.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function hideFirebaseError() {
+            document.getElementById('firebase-error-banner').classList.add('hidden');
+        }
+
+        function setSyncStatus(mode, text) {
+            const badge = document.getElementById('sync-status-badge');
+            const dot = document.getElementById('sync-status-dot');
+            const label = document.getElementById('sync-status-text');
+            if (!badge || !dot || !label) return;
+
+            label.textContent = text;
+            if (mode === 'connected') {
+                badge.className = 'inline-flex items-center gap-1.5 mt-1.5 text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full max-w-full';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+            } else if (mode === 'offline') {
+                badge.className = 'inline-flex items-center gap-1.5 mt-1.5 text-xs font-bold text-rose-800 bg-rose-100 px-2.5 py-0.5 rounded-full max-w-full';
+                dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 mt-1.5 text-xs font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full max-w-full';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0';
+            }
+        }
+
+        function refreshCurrentView() {
+            if (activeStoreId) {
+                const exists = state.stores.some(s => s.id === activeStoreId);
+                if (!exists) {
+                    navigateHome();
+                } else {
+                    renderStoreHeader();
+                    renderStoreItems();
+                }
+            } else {
+                renderHome();
+            }
+        }
+
+        // --- 5. LANDINGSPAGINA RENDERING ---
+        function renderHome() {
+            const grid = document.getElementById('stores-grid');
+            const summaryEl = document.getElementById('total-summary');
+            const editBtn = document.getElementById('toggle-edit-stores');
+
+            const totalOpen = state.items.filter(i => !i.completed).length;
+            if (totalOpen === 0) {
+                summaryEl.textContent = 'Alle boodschappen zijn gehaald!';
+            } else if (totalOpen === 1) {
+                summaryEl.textContent = 'Nog 1 boodschap op je lijstjes';
+            } else {
+                summaryEl.textContent = `Nog ${totalOpen} boodschappen verdeeld over je winkels`;
+            }
+
+            editBtn.textContent = isEditStoresMode ? 'Klaar met beheren' : 'Winkels beheren';
+            editBtn.className = isEditStoresMode 
+                ? 'text-xs font-bold text-white bg-slate-800 px-3 py-1.5 rounded-xl active:scale-95 transition-all'
+                : 'text-xs font-bold text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-xl bg-blue-50 active:scale-95 transition-all';
+
+            grid.innerHTML = '';
+
+            state.stores.forEach((store) => {
+                const openCount = state.items.filter(item => item.storeId === store.id && !item.completed).length;
+                const badgeText = openCount === 0 ? 'Leeg' : (openCount === 1 ? '1 item' : `${openCount} items`);
+                
+                const card = document.createElement('div');
+                card.className = `relative bg-white rounded-3xl p-4 shadow-xs border border-slate-100 transition-all duration-200 flex flex-col justify-between min-h-[142px] ${isEditStoresMode ? 'ring-2 ring-slate-200' : 'hover:shadow-md active:scale-[0.97] cursor-pointer'}`;
+                
+                if (!isEditStoresMode) {
+                    card.onclick = () => openStore(store.id);
+                }
+
+                const iconContent = store.id === 'ah' 
+                    ? `<span class="font-black text-xl tracking-tighter">ah</span>` 
+                    : `<i data-lucide="${store.icon || 'store'}" class="w-6 h-6"></i>`;
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-1">
+                        <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-white shadow-xs shrink-0" style="background-color: ${store.color}">
+                            ${iconContent}
+                        </div>
+                        
+                        ${isEditStoresMode ? `
+                            <div class="flex items-center gap-1">
+                                <button onclick="openEditStoreModal(event, '${store.id}')" aria-label="Bewerk ${escapeHtml(store.name)}" class="p-2.5 bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-600 rounded-xl active:scale-90 transition-all">
+                                    <i data-lucide="pencil" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="confirmDeleteStore(event, '${store.id}')" aria-label="Verwijder ${escapeHtml(store.name)}" class="p-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl active:scale-90 transition-all">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        ` : `
+                            <span class="text-xs font-bold px-2.5 py-1 rounded-full ${openCount > 0 ? 'text-white shadow-xs' : 'bg-slate-100 text-slate-400'}" style="${openCount > 0 ? `background-color: ${store.color}` : ''}">
+                                ${badgeText}
+                            </span>
+                        `}
+                    </div>
+
+                    <div class="mt-4">
+                        <h3 class="font-extrabold text-slate-900 text-base leading-tight truncate">${escapeHtml(store.name)}</h3>
+                        <p class="text-xs font-medium mt-0.5 truncate ${openCount > 0 ? 'text-slate-600' : 'text-slate-400'}">
+                            ${isEditStoresMode ? 'Bewerken of verwijderen' : (openCount > 0 ? 'Tik om lijst te openen' : 'Geen boodschappen')}
+                        </p>
+                    </div>
+                `;
+
+                grid.appendChild(card);
+            });
+
+            lucide.createIcons();
+        }
+
+        window.toggleEditStoresMode = function() {
+            isEditStoresMode = !isEditStoresMode;
+            renderHome();
+        };
+
+        // --- 6. NAVIGATIE TUSSEN SCHERMEN ---
+        window.openStore = function(storeId) {
+            activeStoreId = storeId;
+            renderStoreHeader();
+
+            document.getElementById('home-view').classList.add('hidden');
+            const storeView = document.getElementById('store-view');
+            storeView.classList.remove('hidden');
+            storeView.classList.add('flex', 'animate-fade-in');
+
+            renderStoreItems();
+            lucide.createIcons();
+            window.scrollTo(0, 0);
+        };
+
+        function renderStoreHeader() {
+            const store = state.stores.find(s => s.id === activeStoreId);
+            if (!store) return;
+
+            const header = document.getElementById('store-header');
+            const submitBtn = document.getElementById('add-item-submit-btn');
+            header.style.backgroundColor = store.color;
+            submitBtn.style.backgroundColor = store.color;
+
+            document.getElementById('store-header-title').textContent = store.name;
+            const iconBox = document.getElementById('store-header-icon');
+            iconBox.innerHTML = store.id === 'ah' 
+                ? `<span class="font-black text-2xl tracking-tighter">ah</span>` 
+                : `<i data-lucide="${store.icon || 'store'}" class="w-7 h-7"></i>`;
+        }
+
+        window.navigateHome = function() {
+            activeStoreId = null;
+            document.getElementById('store-view').classList.add('hidden');
+            document.getElementById('store-view').classList.remove('flex');
+            document.getElementById('home-view').classList.remove('hidden');
+            
+            document.getElementById('extra-inputs').classList.add('hidden');
+            renderHome();
+            window.scrollTo(0, 0);
+        };
+
+        // --- 7. BOODSCHAPPENLIJST CRUD IN FIRESTORE ---
+        function renderStoreItems() {
+            if (!activeStoreId) return;
+
+            const storeItems = state.items.filter(item => item.storeId === activeStoreId);
+            const todoItems = storeItems.filter(item => !item.completed);
+            const completedItems = storeItems.filter(item => item.completed);
+
+            document.getElementById('todo-badge').textContent = todoItems.length;
+            document.getElementById('completed-count').textContent = completedItems.length;
+            
+            const subtitle = document.getElementById('store-header-subtitle');
+            if (todoItems.length === 0) {
+                subtitle.textContent = 'Alles afgevinkt!';
+            } else if (todoItems.length === 1) {
+                subtitle.textContent = '1 boodschap te halen';
+            } else {
+                subtitle.textContent = `${todoItems.length} boodschappen te halen`;
+            }
+
+            const todoListEl = document.getElementById('todo-list');
+            const emptyStateEl = document.getElementById('empty-todo-state');
+            todoListEl.innerHTML = '';
+
+            if (todoItems.length === 0) {
+                emptyStateEl.classList.remove('hidden');
+            } else {
+                emptyStateEl.classList.add('hidden');
+                todoItems.forEach(item => {
+                    todoListEl.appendChild(createItemElement(item, false));
+                });
+            }
+
+            const completedSection = document.getElementById('completed-section');
+            const completedListEl = document.getElementById('completed-list');
+            completedListEl.innerHTML = '';
+
+            if (completedItems.length > 0) {
+                completedSection.classList.remove('hidden');
+                completedItems.forEach(item => {
+                    completedListEl.appendChild(createItemElement(item, true));
+                });
+            } else {
+                completedSection.classList.add('hidden');
+            }
+
+            lucide.createIcons();
+        }
+
+        function createItemElement(item, isCompleted) {
+            const store = state.stores.find(s => s.id === activeStoreId);
+            const accentColor = store ? store.color : '#2563EB';
+
+            const row = document.createElement('div');
+            row.className = `group bg-white rounded-2xl p-3.5 shadow-xs border border-slate-100 flex items-center justify-between gap-2 transition-all active:scale-[0.99] cursor-pointer select-none ${isCompleted ? 'bg-slate-50/80' : 'hover:border-slate-200'}`;
+            row.onclick = () => toggleItemComplete(item.id, !item.completed);
+
+            const hasDetails = (item.qty && item.qty.trim() !== '') || (item.note && item.note.trim() !== '');
+
+            row.innerHTML = `
+                <div class="flex items-center gap-3.5 flex-1 min-w-0">
+                    <div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all ${isCompleted ? 'text-white' : 'border-2 border-slate-300 bg-slate-50'}" style="${isCompleted ? `background-color: ${accentColor}` : ''}">
+                        ${isCompleted ? '<i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>' : ''}
+                    </div>
+
+                    <div class="flex-1 min-w-0">
+                        <div class="font-semibold text-base truncate transition-all ${isCompleted ? 'line-through text-slate-400' : 'text-slate-800'}">
+                            ${escapeHtml(item.name)}
+                        </div>
+                        ${hasDetails ? `
+                            <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                ${item.qty ? `<span class="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHtml(item.qty)}</span>` : ''}
+                                ${item.note ? `<span class="text-xs text-slate-500 truncate">${escapeHtml(item.note)}</span>` : ''}
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="openEditItemModal(event, '${item.id}')" aria-label="Product bewerken" class="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors">
+                        <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                    <button onclick="deleteSingleItem(event, '${item.id}')" aria-label="Product verwijderen" class="p-2.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-colors">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `;
+
+            return row;
+        }
+
+        window.toggleExtraInputs = function() {
+            const extra = document.getElementById('extra-inputs');
+            extra.classList.toggle('hidden');
+            if (!extra.classList.contains('hidden')) {
+                document.getElementById('item-qty-input').focus();
+            }
+        };
+
+        window.handleAddItem = async function(e) {
+            e.preventDefault();
+            if (!activeStoreId || !db) return;
+
+            const nameInput = document.getElementById('item-name-input');
+            const qtyInput = document.getElementById('item-qty-input');
+            const noteInput = document.getElementById('item-note-input');
+
+            const name = nameInput.value.trim();
+            if (!name) return;
+
+            const qty = qtyInput.value.trim();
+            const note = noteInput.value.trim();
+
+            nameInput.value = '';
+            qtyInput.value = '';
+            noteInput.value = '';
+            nameInput.focus();
+
+            try {
+                await addDoc(getBoodschappenCol(), {
+                    storeId: activeStoreId,
+                    name: name,
+                    qty: qty,
+                    note: note,
+                    completed: false,
+                    createdAt: Date.now()
+                });
+            } catch (err) {
+                console.error("Fout bij opslaan product:", err);
+                handleFirestoreError(err);
+                showToast("Kon product niet opslaan in de database.");
+            }
+        };
+
+        window.toggleItemComplete = async function(itemId, newStatus) {
+            if (!db) return;
+            try {
+                const itemRef = doc(db, 'huishoudens', huishoudCode, 'boodschappen', itemId);
+                await updateDoc(itemRef, { completed: newStatus });
+            } catch (err) {
+                console.error("Fout bij afvinken:", err);
+                showToast("Kon status niet bijwerken.");
+            }
+        };
+
+        window.deleteSingleItem = async function(e, itemId) {
+            e.stopPropagation();
+            if (!db) return;
+            try {
+                const itemRef = doc(db, 'huishoudens', huishoudCode, 'boodschappen', itemId);
+                await deleteDoc(itemRef);
+            } catch (err) {
+                console.error("Fout bij verwijderen item:", err);
+                showToast("Kon product niet verwijderen.");
+            }
+        };
+
+        window.clearCompletedItems = async function() {
+            if (!activeStoreId || !db) return;
+            const completedToRemove = state.items.filter(i => i.storeId === activeStoreId && i.completed);
+            if (completedToRemove.length === 0) return;
+
+            try {
+                await Promise.all(
+                    completedToRemove.map(item => deleteDoc(doc(db, 'huishoudens', huishoudCode, 'boodschappen', item.id)))
+                );
+                showToast('Afgevinkte items gewist!');
+            } catch (err) {
+                console.error("Fout bij wissen:", err);
+                showToast("Kon items niet wissen.");
+            }
+        };
+
+        // Product bewerken modal
+        window.openEditItemModal = function(e, itemId) {
+            e.stopPropagation();
+            const item = state.items.find(i => i.id === itemId);
+            if (!item) return;
+
+            document.getElementById('edit-item-id').value = item.id;
+            document.getElementById('edit-item-name').value = item.name;
+            document.getElementById('edit-item-qty').value = item.qty || '';
+            document.getElementById('edit-item-note').value = item.note || '';
+            document.getElementById('edit-item-modal').classList.remove('hidden');
+        };
+
+        window.closeEditItemModal = function() {
+            document.getElementById('edit-item-modal').classList.add('hidden');
+        };
+
+        window.handleUpdateItem = async function(e) {
+            e.preventDefault();
+            if (!db) return;
+            const itemId = document.getElementById('edit-item-id').value;
+            const name = document.getElementById('edit-item-name').value.trim();
+            const qty = document.getElementById('edit-item-qty').value.trim();
+            const note = document.getElementById('edit-item-note').value.trim();
+
+            if (!name) return;
+            closeEditItemModal();
+
+            try {
+                const itemRef = doc(db, 'huishoudens', huishoudCode, 'boodschappen', itemId);
+                await updateDoc(itemRef, { name, qty, note });
+                showToast('Product bijgewerkt!');
+            } catch (err) {
+                console.error("Fout bij bijwerken product:", err);
+                showToast("Kon wijziging niet opslaan.");
+            }
+        };
+
+        // --- 8. WINKELS TOEVOEGEN, BEWERKEN & VERWIJDEREN ---
+        function initStoreModalPickers() {
+            const colorGrid = document.getElementById('color-picker-grid');
+            const iconGrid = document.getElementById('icon-picker-grid');
+
+            colorGrid.innerHTML = '';
+            STORE_COLORS.forEach(color => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `w-full aspect-square rounded-2xl flex items-center justify-center transition-transform active:scale-90 ${selectedNewColor === color ? 'ring-4 ring-offset-2 ring-slate-800 scale-105' : ''}`;
+                btn.style.backgroundColor = color;
+                btn.onclick = () => {
+                    selectedNewColor = color;
+                    initStoreModalPickers();
+                };
+                if (selectedNewColor === color) {
+                    btn.innerHTML = '<i data-lucide="check" class="w-5 h-5 text-white stroke-[3]"></i>';
+                }
+                colorGrid.appendChild(btn);
+            });
+
+            iconGrid.innerHTML = '';
+            STORE_ICONS.forEach(icon => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const isSelected = selectedNewIcon === icon;
+                btn.className = `w-full aspect-square rounded-2xl flex items-center justify-center border transition-all active:scale-90 ${isSelected ? 'bg-slate-900 text-white border-slate-900 shadow-md' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}`;
+                btn.onclick = () => {
+                    selectedNewIcon = icon;
+                    initStoreModalPickers();
+                };
+                btn.innerHTML = `<i data-lucide="${icon}" class="w-5 h-5"></i>`;
+                iconGrid.appendChild(btn);
+            });
+
+            lucide.createIcons();
+        }
+
+        window.openStoreModal = function() {
+            document.getElementById('store-modal-title').textContent = 'Nieuwe winkel toevoegen';
+            document.getElementById('edit-store-id').value = '';
+            document.getElementById('store-name-input').value = '';
+            selectedNewColor = STORE_COLORS[Math.floor(Math.random() * STORE_COLORS.length)];
+            selectedNewIcon = STORE_ICONS[0];
+            initStoreModalPickers();
+            document.getElementById('store-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('store-name-input').focus(), 100);
+        };
+
+        window.openEditStoreModal = function(e, storeId) {
+            e.stopPropagation();
+            const store = state.stores.find(s => s.id === storeId);
+            if (!store) return;
+
+            document.getElementById('store-modal-title').textContent = 'Winkel bewerken';
+            document.getElementById('edit-store-id').value = store.id;
+            document.getElementById('store-name-input').value = store.name;
+            selectedNewColor = store.color || STORE_COLORS[0];
+            selectedNewIcon = store.icon || STORE_ICONS[0];
+            initStoreModalPickers();
+            document.getElementById('store-modal').classList.remove('hidden');
+        };
+
+        window.closeStoreModal = function() {
+            document.getElementById('store-modal').classList.add('hidden');
+        };
+
+        window.handleSaveStore = async function(e) {
+            e.preventDefault();
+            if (!db) return;
+            const editId = document.getElementById('edit-store-id').value;
+            const name = document.getElementById('store-name-input').value.trim();
+            if (!name) return;
+
+            closeStoreModal();
+
+            try {
+                if (editId) {
+                    const storeRef = doc(db, 'huishoudens', huishoudCode, 'winkels', editId);
+                    await updateDoc(storeRef, {
+                        name: name,
+                        color: selectedNewColor,
+                        icon: selectedNewIcon
+                    });
+                    showToast(`${name} bijgewerkt!`);
+                } else {
+                    const newId = 'winkel-' + Date.now();
+                    const storeRef = doc(db, 'huishoudens', huishoudCode, 'winkels', newId);
+                    await setDoc(storeRef, {
+                        name: name,
+                        color: selectedNewColor,
+                        icon: selectedNewIcon,
+                        order: state.stores.length + 1
+                    }, { merge: true });
+                    showToast(`${name} toegevoegd!`);
+                }
+                isEditStoresMode = false;
+            } catch (err) {
+                console.error("Fout bij opslaan winkel:", err);
+                handleFirestoreError(err);
+                showToast("Kon winkel niet opslaan.");
+            }
+        };
+
+        window.confirmDeleteStore = function(e, storeId) {
+            e.stopPropagation();
+            const store = state.stores.find(s => s.id === storeId);
+            if (!store) return;
+
+            openConfirmModal(
+                `${store.name} verwijderen?`,
+                `De winkel "${store.name}" en alle bijbehorende boodschappen worden verwijderd.`,
+                async () => {
+                    if (!db) return;
+                    try {
+                        await deleteDoc(doc(db, 'huishoudens', huishoudCode, 'winkels', storeId));
+                        const storeItems = state.items.filter(i => i.storeId === storeId);
+                        await Promise.all(
+                            storeItems.map(item => deleteDoc(doc(db, 'huishoudens', huishoudCode, 'boodschappen', item.id)))
+                        );
+                        if (state.stores.length <= 1) isEditStoresMode = false;
+                        showToast(`${store.name} verwijderd`);
+                    } catch (err) {
+                        console.error("Fout bij verwijderen winkel:", err);
+                        showToast("Kon winkel niet verwijderen.");
+                    }
+                }
+            );
+        };
+
+        // --- 9. DELEN MODAL & HUISHOUDCODE ---
+        window.openShareModal = function() {
+            const modalCode = document.getElementById('modal-household-code');
+            if (modalCode) modalCode.textContent = huishoudCode;
+            document.getElementById('share-modal').classList.remove('hidden');
+        };
+
+        window.closeShareModal = function() {
+            document.getElementById('share-modal').classList.add('hidden');
+        };
+
+        window.handleJoinHousehold = function(e) {
+            e.preventDefault();
+            const input = document.getElementById('household-code-input');
+            const cleanCode = input.value.trim().toUpperCase().replace(/[^A-Z0-9-_]/g, '');
+            if (cleanCode.length < 3) {
+                showToast('Voer minimaal 3 tekens in');
+                return;
+            }
+
+            huishoudCode = cleanCode;
+            saveHouseholdCodeSafely(huishoudCode);
+            input.value = '';
+            document.getElementById('modal-household-code').textContent = huishoudCode;
+            connectToFirestore();
+            showToast(`Verbonden met ${huishoudCode}!`);
+        };
+
+        window.generateRandomHousehold = function() {
+            const randomNum = Math.floor(1000 + Math.random() * 9000);
+            const newCode = `FAMILIE-${randomNum}`;
+            huishoudCode = newCode;
+            saveHouseholdCodeSafely(huishoudCode);
+            document.getElementById('modal-household-code').textContent = huishoudCode;
+            connectToFirestore();
+            showToast(`Nieuwe code ${newCode} actief!`);
+        };
+
+        window.resetToDefaultHousehold = function() {
+            huishoudCode = DEFAULT_HOUSEHOLD_CODE;
+            saveHouseholdCodeSafely(huishoudCode);
+            document.getElementById('modal-household-code').textContent = huishoudCode;
+            connectToFirestore();
+            showToast(`Terug op ${DEFAULT_HOUSEHOLD_CODE}`);
+        };
+
+        window.copyHouseholdCode = function() {
+            copyToClipboard(huishoudCode, `Huishoudcode ${huishoudCode} gekopieerd!`);
+        };
+
+        // --- 10. WHATSAPP EXPORT ---
+        window.shareStoreList = function() {
+            if (!activeStoreId) return;
+            const store = state.stores.find(s => s.id === activeStoreId);
+            const openItems = state.items.filter(i => i.storeId === activeStoreId && !i.completed);
+
+            if (openItems.length === 0) {
+                showToast('Geen openstaande boodschappen om te delen');
+                return;
+            }
+
+            let text = `🛒 *Boodschappen ${store.name}:*\n`;
+            openItems.forEach(item => {
+                const qtyStr = item.qty ? ` (${item.qty})` : '';
+                const noteStr = item.note ? ` - ${item.note}` : '';
+                text += `• ${item.name}${qtyStr}${noteStr}\n`;
+            });
+
+            copyToClipboard(text.trim(), `Lijstje voor ${store.name} gekopieerd!`);
+        };
+
+        window.shareAllLists = function() {
+            const openItems = state.items.filter(i => !i.completed);
+            if (openItems.length === 0) {
+                showToast('Je hebt geen openstaande boodschappen');
+                return;
+            }
+
+            let text = `🛒 *Mijn Boodschappenlijstjes:*\n\n`;
+            state.stores.forEach(store => {
+                const storeOpen = openItems.filter(i => i.storeId === store.id);
+                if (storeOpen.length > 0) {
+                    text += `*${store.name}*\n`;
+                    storeOpen.forEach(item => {
+                        const qtyStr = item.qty ? ` (${item.qty})` : '';
+                        const noteStr = item.note ? ` - ${item.note}` : '';
+                        text += `• ${item.name}${qtyStr}${noteStr}\n`;
+                    });
+                    text += `\n`;
+                }
+            });
+
+            copyToClipboard(text.trim(), 'Alle lijstjes gekopieerd voor WhatsApp!');
+            closeShareModal();
+        };
+
+        function copyToClipboard(text, successMsg) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg);
+            } catch (err) {
+                showToast('Kopiëren mislukt');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // --- 11. MODALS & HELPERS ---
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            
+            const actionBtn = document.getElementById('confirm-action-btn');
+            actionBtn.onclick = () => {
+                if (confirmCallback) confirmCallback();
+                closeConfirmModal();
+            };
+
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        window.closeConfirmModal = function() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            confirmCallback = null;
+        };
+
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = message;
+            
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-4');
+            }, 2600);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Start de applicatie direct zodra de DOM gereed is
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootApp);
+        } else {
+            bootApp();
+        }
+    </script>
+</body>
+</html>
